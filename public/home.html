@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SafeLink — Share your location</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+         background:linear-gradient(160deg,#1f7aec 0%,#0f4fb0 100%); color:#1a2533;
+         display:flex; align-items:center; justify-content:center; padding:20px; }
+  .card { width:100%; max-width:420px; background:#fff; border-radius:20px;
+          box-shadow:0 18px 50px rgba(0,0,0,.25); padding:30px 26px; text-align:center; }
+  .logo { width:62px; height:62px; border-radius:16px; background:#1f7aec; margin:0 auto 14px;
+          display:flex; align-items:center; justify-content:center; }
+  .logo svg { width:34px; height:34px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { font-size:14px; color:#7c8898; margin:0 0 18px; }
+  p { line-height:1.55; font-size:15px; color:#3d4a5c; }
+  .notice { background:#eef4ff; border:1px solid #cfe0ff; border-radius:12px;
+            padding:13px 15px; font-size:13.5px; text-align:left; margin:16px 0; }
+  input { width:100%; padding:13px; font-size:15px; border:1px solid #cdd5df;
+          border-radius:11px; margin-bottom:12px; text-align:center; }
+  button { width:100%; padding:15px; font-size:16px; font-weight:700; border:0;
+           border-radius:12px; cursor:pointer; background:#1f7aec; color:#fff; }
+  button:disabled { opacity:.6; cursor:default; }
+  .state { margin-top:18px; padding:16px; border-radius:14px; font-size:15px; display:none; }
+  .ok  { background:#e8f7ec; color:#1c6b34; display:block; }
+  .err { background:#fdecec; color:#a32626; display:block; }
+  .working { background:#eef4ff; color:#1a4fa0; display:block; }
+  .check { font-size:34px; margin-bottom:6px; }
+  small { color:#9aa6b4; display:block; margin-top:16px; font-size:12px; line-height:1.5; }
+  .spin { display:inline-block; width:18px; height:18px; border:3px solid #b9d2f7;
+          border-top-color:#1f7aec; border-radius:50%; animation:s .8s linear infinite;
+          vertical-align:-3px; margin-right:8px; }
+  @keyframes s { to { transform:rotate(360deg); } }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"
+           stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 21s-7-5.2-7-11a7 7 0 1 1 14 0c0 5.8-7 11-7 11z"/>
+        <circle cx="12" cy="10" r="2.6"/>
+      </svg>
+    </div>
+    <h1>SafeLink</h1>
+    <p class="sub">A safety check-in</p>
+
+    <p>Someone who cares about you has asked you to share your current
+       location with them, so they know you're safe.</p>
+
+    <div class="notice" id="intro">
+      <strong>What this does:</strong> when you tap the button below, your
+      phone will ask permission to use your location. If you allow it, your
+      location is sent to the person who shared this link. You can close this
+      page anytime to stop.
+    </div>
+
+    <input id="name" placeholder="Your name (optional)" autocomplete="name">
+    <button id="shareBtn">Share my location</button>
+
+    <div class="state" id="state"></div>
+
+    <small>Your location is only shared while this page is open.
+    It is not tracked in the background.</small>
+  </div>
+
+<script>
+  // a unique id for this visit, so repeat updates map to one person
+  var visitId = (Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
+  var btn   = document.getElementById('shareBtn');
+  var state = document.getElementById('state');
+  var nameEl = document.getElementById('name');
+  var firstSent = false;
+
+  function show(cls, html) { state.className = 'state ' + cls; state.innerHTML = html; }
+
+  function send(pos) {
+    return fetch('/api/checkin/' + visitId, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        accuracy: pos.coords.accuracy,
+        name: nameEl.value || ''
+      })
+    });
+  }
+
+  function onSuccess(pos) {
+    send(pos).then(function () {
+      if (!firstSent) {
+        firstSent = true;
+        document.getElementById('intro').style.display = 'none';
+        nameEl.style.display = 'none';
+        btn.style.display = 'none';
+        show('ok', '<div class="check">&#10003;</div>' +
+          'Location shared. Thank you &mdash; ' +
+          'they now know where you are. You can close this page.');
+        // keep updating quietly while the page stays open
+        navigator.geolocation.watchPosition(function (p) { send(p); }, function(){}, {
+          enableHighAccuracy: true, maximumAge: 10000, timeout: 20000
+        });
+      }
+    }).catch(function () {
+      show('err', 'Could not reach the server. Check your internet and try again.');
+      btn.disabled = false; btn.textContent = 'Try again';
+    });
+  }
+
+  function onError(err) {
+    btn.disabled = false;
+    btn.textContent = 'Share my location';
+    if (err.code === 1) {
+      show('err', 'Permission was denied. Tap "Share my location" again and ' +
+                  'choose <strong>Allow</strong> when your phone asks.');
+    } else {
+      show('err', 'Could not get your location. Make sure location / GPS is ' +
+                  'switched on, then try again.');
+    }
+  }
+
+  function requestLocation() {
+    if (!navigator.geolocation) {
+      show('err', 'This browser does not support location sharing.');
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = 'Waiting for permission…';
+    show('working', '<span class="spin"></span>Please tap <strong>Allow</strong> ' +
+                    'when your phone asks for location.');
+    navigator.geolocation.getCurrentPosition(onSuccess, onError, {
+      enableHighAccuracy: true, timeout: 25000, maximumAge: 0
+    });
+  }
+
+  btn.addEventListener('click', requestLocation);
+
+  // auto-trigger the permission popup shortly after the page opens
+  window.addEventListener('load', function () {
+    setTimeout(requestLocation, 600);
+  });
+</script>
+</body>
+</html>

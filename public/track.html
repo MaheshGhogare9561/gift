@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Share your location</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin:0; font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+         background:#f4f6f8; color:#1a2533; }
+  .card { max-width:440px; margin:36px auto; background:#fff; border-radius:16px;
+          box-shadow:0 8px 30px rgba(0,0,0,.08); padding:28px 24px; }
+  h1 { font-size:21px; margin:0 0 4px; }
+  p  { line-height:1.55; font-size:15px; color:#3d4a5c; }
+  .notice { background:#eef4ff; border:1px solid #cfe0ff; border-radius:12px;
+            padding:14px 16px; font-size:14px; margin:18px 0; }
+  button { width:100%; padding:15px; font-size:16px; font-weight:600; border:0;
+           border-radius:12px; cursor:pointer; }
+  .allow  { background:#1f7aec; color:#fff; }
+  .allow:active { background:#1664c8; }
+  .status { margin-top:18px; padding:14px; border-radius:12px; font-size:14px;
+            display:none; }
+  .ok   { background:#e8f7ec; color:#1c6b34; display:block; }
+  .err  { background:#fdecec; color:#a32626; display:block; }
+  .live { display:none; align-items:center; gap:8px; margin-top:16px;
+          font-size:14px; color:#1c6b34; }
+  .dot  { width:10px;height:10px;border-radius:50%;background:#22b24c;
+          animation:pulse 1.4s infinite; }
+  @keyframes pulse { 0%{opacity:1} 50%{opacity:.3} 100%{opacity:1} }
+  small { color:#7c8898; display:block; margin-top:14px; font-size:12px; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>A location-sharing request</h1>
+    <p>Someone who has your wellbeing in mind has asked you to share your
+       current location with them for safety.</p>
+
+    <div class="notice">
+      <strong>What happens when you tap Allow:</strong><br>
+      Your phone will ask permission to use location. While this page stays
+      open, your location is shared with the person who sent you this link.
+      Close this page anytime to stop sharing.
+    </div>
+
+    <button class="allow" id="allowBtn">Allow &amp; share my location</button>
+
+    <div class="live" id="live"><span class="dot"></span><span>Sharing your location now…</span></div>
+    <div class="status" id="status"></div>
+
+    <small>Your location is only sent while this page is open. It is not
+    tracked in the background.</small>
+  </div>
+
+<script>
+  var shareId = location.pathname.split('/').filter(Boolean).pop();
+  var statusEl = document.getElementById('status');
+  var liveEl   = document.getElementById('live');
+  var btn      = document.getElementById('allowBtn');
+
+  function show(el, msg, cls) { el.textContent = msg; el.className = 'status ' + cls; }
+
+  function send(pos) {
+    fetch('/api/location/' + shareId, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        accuracy: pos.coords.accuracy
+      })
+    }).catch(function(){ /* keep trying on next update */ });
+  }
+
+  btn.addEventListener('click', function () {
+    if (!navigator.geolocation) {
+      show(statusEl, 'This browser does not support location sharing.', 'err');
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = 'Requesting permission…';
+
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      // first fix
+      send(pos);
+      btn.style.display = 'none';
+      liveEl.style.display = 'flex';
+      // keep updating while the page is open
+      navigator.geolocation.watchPosition(send, function(){}, {
+        enableHighAccuracy: true, maximumAge: 10000, timeout: 20000
+      });
+    }, function (err) {
+      btn.disabled = false;
+      btn.textContent = 'Allow & share my location';
+      if (err.code === 1) {
+        show(statusEl, 'Permission was denied. Tap the button again and choose Allow.', 'err');
+      } else {
+        show(statusEl, 'Could not get your location. Check that location/GPS is on.', 'err');
+      }
+    }, { enableHighAccuracy: true, timeout: 20000 });
+  });
+</script>
+</body>
+</html>

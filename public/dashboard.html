@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SafeLink — Dashboard</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  body { margin:0; font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+         background:#f4f6f8; color:#1a2533; }
+  header { background:#1f7aec; color:#fff; padding:13px 18px; }
+  header h1 { margin:0; font-size:17px; }
+  header p { margin:3px 0 0; font-size:12px; opacity:.9; }
+  #map { height:55vh; }
+  .list { max-width:680px; margin:0 auto; padding:12px 16px 30px; }
+  .item { background:#fff; border:1px solid #e6eaef; border-radius:12px;
+          padding:12px 14px; margin-top:10px; }
+  .item h3 { margin:0 0 4px; font-size:15px; }
+  .meta { font-size:13px; color:#7c8898; }
+  .fresh { color:#1c6b34; font-weight:600; }
+  .stale { color:#a32626; font-weight:600; }
+  .item a { font-size:13px; color:#1f7aec; text-decoration:none; }
+  .empty { text-align:center; color:#7c8898; padding:30px 16px; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>SafeLink Dashboard</h1>
+    <p>Everyone who has checked in — auto-refreshes every 15 seconds</p>
+  </header>
+  <div id="map"></div>
+  <div class="list" id="list"></div>
+
+<script>
+  var token = new URLSearchParams(location.search).get('token');
+  var map = L.map('map').setView([20.59, 78.96], 4);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap', maxZoom: 19
+  }).addTo(map);
+  var markers = {}, fitted = false;
+
+  function ago(ts) {
+    var s = Math.round((Date.now() - ts) / 1000);
+    if (s < 60)    return s + ' sec ago';
+    if (s < 3600)  return Math.round(s/60) + ' min ago';
+    if (s < 86400) return Math.round(s/3600) + ' hr ago';
+    return Math.round(s/86400) + ' day(s) ago';
+  }
+
+  function refresh() {
+    fetch('/api/checkins?token=' + encodeURIComponent(token || ''))
+      .then(function (r) {
+        if (r.status === 403) throw new Error('Wrong or missing token in the URL.');
+        return r.json();
+      })
+      .then(function (d) {
+        var list = document.getElementById('list');
+        if (!d.checkins.length) {
+          list.innerHTML = '<div class="empty">No check-ins yet. ' +
+            'Share your SafeLink page with someone to see them here.</div>';
+          return;
+        }
+        var bounds = [];
+        list.innerHTML = '';
+        d.checkins.forEach(function (c) {
+          var p = c.location;
+          if (!p) return;
+          var stale = (Date.now() - p.at) > 120000;
+          bounds.push([p.lat, p.lng]);
+
+          if (!markers[c.visitId]) {
+            markers[c.visitId] = L.marker([p.lat, p.lng]).addTo(map);
+          } else {
+            markers[c.visitId].setLatLng([p.lat, p.lng]);
+          }
+          markers[c.visitId].bindPopup('<b>' + c.name + '</b><br>' + ago(p.at));
+
+          list.innerHTML +=
+            '<div class="item">' +
+              '<h3>' + c.name + '</h3>' +
+              '<div class="meta">Last seen <span class="' +
+                (stale ? 'stale' : 'fresh') + '">' + ago(p.at) + '</span>' +
+                ' &middot; ' + p.lat.toFixed(5) + ', ' + p.lng.toFixed(5) +
+                (p.accuracy ? ' &middot; ~' + Math.round(p.accuracy) + ' m' : '') +
+              '</div>' +
+              '<a target="_blank" href="https://maps.google.com/?q=' +
+                p.lat + ',' + p.lng + '">Open in Google Maps &#8599;</a>' +
+            '</div>';
+        });
+        if (!fitted && bounds.length) {
+          map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 });
+          fitted = true;
+        }
+      })
+      .catch(function (e) {
+        document.getElementById('list').innerHTML =
+          '<div class="empty">' + e.message + '</div>';
+      });
+  }
+
+  refresh();
+  setInterval(refresh, 15000);
+</script>
+</body>
+</html>

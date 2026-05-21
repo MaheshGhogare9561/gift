@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SafeLink — location view</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  body { margin:0; font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+         background:#f4f6f8; color:#1a2533; }
+  header { background:#1f7aec; color:#fff; padding:14px 18px; }
+  header h1 { margin:0; font-size:17px; }
+  header p  { margin:3px 0 0; font-size:13px; opacity:.9; }
+  #map { height:62vh; }
+  .panel { max-width:640px; margin:0 auto; padding:16px 18px; }
+  .row { display:flex; justify-content:space-between; padding:9px 0;
+         border-bottom:1px solid #e6eaef; font-size:14px; }
+  .row span:first-child { color:#7c8898; }
+  .fresh { color:#1c6b34; font-weight:600; }
+  .stale { color:#a32626; font-weight:600; }
+  a.btn { display:inline-block; margin-top:12px; background:#1f7aec; color:#fff;
+          text-decoration:none; padding:10px 16px; border-radius:10px; font-size:14px; }
+  .empty { padding:30px 18px; text-align:center; color:#7c8898; }
+</style>
+</head>
+<body>
+  <header>
+    <h1 id="title">Location view</h1>
+    <p>Private dashboard — auto-refreshes every 15 seconds</p>
+  </header>
+  <div id="map"></div>
+  <div class="panel" id="panel"></div>
+
+<script>
+  var parts   = location.pathname.split('/').filter(Boolean);
+  var shareId = parts[parts.length - 1];
+  var token   = new URLSearchParams(location.search).get('token');
+
+  var map = L.map('map').setView([20.59, 78.96], 4); // default: India
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap', maxZoom: 19
+  }).addTo(map);
+  var marker = null, circle = null, firstFix = true;
+
+  function ago(ts) {
+    var s = Math.round((Date.now() - ts) / 1000);
+    if (s < 60)    return s + ' sec ago';
+    if (s < 3600)  return Math.round(s/60) + ' min ago';
+    if (s < 86400) return Math.round(s/3600) + ' hr ago';
+    return Math.round(s/86400) + ' day(s) ago';
+  }
+
+  function refresh() {
+    fetch('/api/location/' + shareId + '?token=' + encodeURIComponent(token))
+      .then(function (r) {
+        if (r.status === 403) throw new Error('Wrong or missing token.');
+        if (r.status === 404) throw new Error('This link does not exist.');
+        return r.json();
+      })
+      .then(function (d) {
+        document.getElementById('title').textContent = 'Location of ' + d.label;
+        var p = d.location;
+        if (!p) {
+          document.getElementById('panel').innerHTML =
+            '<div class="empty">No location yet. ' + d.label +
+            ' has not opened the link / tapped Allow.</div>';
+          return;
+        }
+        var stale = (Date.now() - p.at) > 120000; // older than 2 min
+        document.getElementById('panel').innerHTML =
+          '<div class="row"><span>Last updated</span><span class="' +
+            (stale ? 'stale' : 'fresh') + '">' + ago(p.at) + '</span></div>' +
+          '<div class="row"><span>Coordinates</span><span>' +
+            p.lat.toFixed(5) + ', ' + p.lng.toFixed(5) + '</span></div>' +
+          '<div class="row"><span>Accuracy</span><span>' +
+            (p.accuracy ? Math.round(p.accuracy) + ' m' : 'unknown') + '</span></div>' +
+          '<a class="btn" target="_blank" href="https://maps.google.com/?q=' +
+            p.lat + ',' + p.lng + '">Open in Google Maps</a>' +
+          (stale ? '<div class="empty">Note: this is the last known location. ' +
+            'Live updates only happen while ' + d.label +
+            ' has the link open.</div>' : '');
+
+        var ll = [p.lat, p.lng];
+        if (!marker) {
+          marker = L.marker(ll).addTo(map);
+          circle = L.circle(ll, { radius: p.accuracy || 50 }).addTo(map);
+        } else {
+          marker.setLatLng(ll);
+          circle.setLatLng(ll).setRadius(p.accuracy || 50);
+        }
+        if (firstFix) { map.setView(ll, 16); firstFix = false; }
+      })
+      .catch(function (e) {
+        document.getElementById('panel').innerHTML =
+          '<div class="empty">' + e.message + '</div>';
+      });
+  }
+
+  refresh();
+  setInterval(refresh, 15000);
+</script>
+</body>
+</html>

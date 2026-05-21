@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SafeLink — create a link</title>
+<style>
+  body { margin:0; font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+         background:#f4f6f8; color:#1a2533; }
+  .card { max-width:480px; margin:36px auto; background:#fff; border-radius:16px;
+          box-shadow:0 8px 30px rgba(0,0,0,.08); padding:28px 24px; }
+  h1 { font-size:20px; margin:0 0 6px; }
+  p  { font-size:14px; color:#3d4a5c; line-height:1.5; }
+  label { font-size:13px; color:#7c8898; display:block; margin:16px 0 6px; }
+  input { width:100%; box-sizing:border-box; padding:12px; font-size:15px;
+          border:1px solid #cdd5df; border-radius:10px; }
+  button { width:100%; margin-top:16px; padding:14px; font-size:15px; font-weight:600;
+           border:0; border-radius:10px; background:#1f7aec; color:#fff; cursor:pointer; }
+  .result { display:none; margin-top:20px; }
+  .field { background:#f4f6f8; border:1px solid #e6eaef; border-radius:10px;
+           padding:10px 12px; margin-top:10px; }
+  .field b { font-size:12px; color:#7c8898; display:block; margin-bottom:4px; }
+  .field a { font-size:13px; word-break:break-all; color:#1f7aec; }
+  .copy { font-size:12px; color:#1f7aec; cursor:pointer; float:right; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>Create a safety location link</h1>
+    <p>Generate a link to send to a close one. Keep the <b>view link</b>
+       private — anyone with it can see their location.</p>
+
+    <label>Name of the person you'll send it to</label>
+    <input id="label" placeholder="e.g. Mom, Priya, Dad">
+    <button id="create">Create link</button>
+
+    <div class="result" id="result">
+      <div class="field">
+        <span class="copy" data-c="share">copy</span>
+        <b>SHARE THIS — send to your close one</b>
+        <a id="share" target="_blank"></a>
+      </div>
+      <div class="field">
+        <span class="copy" data-c="view">copy</span>
+        <b>KEEP PRIVATE — your live view link</b>
+        <a id="view" target="_blank"></a>
+      </div>
+    </div>
+  </div>
+
+<script>
+  document.getElementById('create').addEventListener('click', function () {
+    var label = document.getElementById('label').value || 'Friend';
+    fetch('/api/links', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ label: label })
+    })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      var s = document.getElementById('share');
+      var v = document.getElementById('view');
+      s.textContent = d.shareLink; s.href = d.shareLink;
+      v.textContent = d.viewLink;  v.href = d.viewLink;
+      document.getElementById('result').style.display = 'block';
+    });
+  });
+
+  document.querySelectorAll('.copy').forEach(function (el) {
+    el.addEventListener('click', function () {
+      var txt = document.getElementById(el.dataset.c).textContent;
+      navigator.clipboard.writeText(txt);
+      el.textContent = 'copied';
+      setTimeout(function(){ el.textContent = 'copy'; }, 1500);
+    });
+  });
+</script>
+</body>
+</html>

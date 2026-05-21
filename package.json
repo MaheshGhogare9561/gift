@@ -1,0 +1,9 @@
+{
+  "name": "safelink",
+  "version": "2.0.0",
+  "description": "Consensual location-sharing safety page - Vercel deployment",
+  "private": true,
+  "dependencies": {
+    "@upstash/redis": "^1.34.3"
+  }
+}
